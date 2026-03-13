@@ -1,0 +1,6 @@
+flask==2.3.3
+azure-identity==1.15.0
+azure-storage-blob==12.19.0
+werkzeug==2.3.7
+gunicorn==21.2.0
+python-dotenv==1.0.0

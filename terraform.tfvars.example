@@ -1,0 +1,31 @@
+# Example Terraform Variables Configuration
+# Copy this file to terraform.tfvars and update with your values
+
+# Azure region where resources will be created
+location = "Spain Central"
+
+# Project name - used as prefix for all resources
+project_name = "flaskazuredemo"
+
+# VM administrator username
+admin_username = "azureuser"
+
+# VM size - adjust based on your needs and budget
+# Standard_B1s (1 vCPU, 1GB RAM) - cheapest option
+# Standard_B2ls_v2 (2 vCPU, 4GB RAM) - recommended for development
+vm_size = "Standard_B2ls_v2"
+
+# Port where Flask application will run
+app_port = 5000
+
+# Path to your SSH public key file
+# Generate with: ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa
+ssh_public_key_path = "~/.ssh/id_rsa.pub"
+
+# Azure Storage Account name (must be globally unique)
+# Requirements: 3-24 characters, lowercase letters and numbers only
+# Example: "yourname2026storage" or "projectname$(date +%s)"
+storage_account_name = "flaskazuredemo2026abc"
+
+# Blob container name for storing application files
+storage_container_name = "appfiles"

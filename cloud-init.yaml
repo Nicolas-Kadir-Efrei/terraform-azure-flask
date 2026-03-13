@@ -1,0 +1,117 @@
+#cloud-config
+package_update: true
+packages:
+  - python3
+  - python3-pip
+  - python3-venv
+
+write_files:
+  - path: /opt/flaskapp/app.py
+    permissions: "0644"
+    content: |
+      from flask import Flask, request, jsonify
+      from azure.identity import DefaultAzureCredential
+      from azure.storage.blob import BlobServiceClient
+      from werkzeug.utils import secure_filename
+      import os
+
+      app = Flask(__name__)
+
+      STORAGE_ACCOUNT = "${storage_account_name}"
+      CONTAINER_NAME = "${storage_container_name}"
+      ACCOUNT_URL = f"https://{STORAGE_ACCOUNT}.blob.core.windows.net"
+
+      credential = DefaultAzureCredential()
+      blob_service_client = BlobServiceClient(account_url=ACCOUNT_URL, credential=credential)
+      container_client = blob_service_client.get_container_client(CONTAINER_NAME)
+
+      @app.route("/")
+      def home():
+          return jsonify({
+              "message": "Flask app deployed on Azure with Terraform",
+              "storage_account": STORAGE_ACCOUNT,
+              "container": CONTAINER_NAME
+          })
+
+      @app.route("/upload", methods=["POST"])
+      def upload_file():
+          if "file" not in request.files:
+              return jsonify({"error": "Aucun fichier envoyé"}), 400
+
+          file = request.files["file"]
+
+          if file.filename == "":
+              return jsonify({"error": "Nom de fichier vide"}), 400
+
+          filename = secure_filename(file.filename)
+          blob_client = container_client.get_blob_client(filename)
+          blob_client.upload_blob(file, overwrite=True)
+
+          return jsonify({
+              "message": "Fichier uploadé avec succès",
+              "filename": filename
+          })
+
+      @app.route("/files", methods=["GET"])
+      def list_files():
+          files = [blob.name for blob in container_client.list_blobs()]
+          return jsonify(files)
+
+      @app.route("/download/<filename>", methods=["GET"])
+      def download_info(filename):
+          blob_client = container_client.get_blob_client(filename)
+          if not blob_client.exists():
+              return jsonify({"error": "Fichier introuvable"}), 404
+
+          blob_url = f"{ACCOUNT_URL}/{CONTAINER_NAME}/{filename}"
+          return jsonify({
+              "filename": filename,
+              "blob_url": blob_url
+          })
+
+      @app.route("/delete/<filename>", methods=["DELETE"])
+      def delete_file(filename):
+          blob_client = container_client.get_blob_client(filename)
+          blob_client.delete_blob()
+          return jsonify({
+              "message": "Fichier supprimé avec succès",
+              "filename": filename
+          })
+
+      if __name__ == "__main__":
+          app.run(host="0.0.0.0", port=${app_port})
+
+  - path: /opt/flaskapp/requirements.txt
+    permissions: "0644"
+    content: |
+      flask
+      azure-identity
+      azure-storage-blob
+      werkzeug
+
+  - path: /etc/systemd/system/flaskapp.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Flask App
+      After=network.target
+
+      [Service]
+      User=root
+      WorkingDirectory=/opt/flaskapp
+      Environment="PATH=/opt/flaskapp/venv/bin"
+      ExecStart=/opt/flaskapp/venv/bin/python /opt/flaskapp/app.py
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - mkdir -p /opt/flaskapp
+  - cd /opt/flaskapp
+  - python3 -m venv /opt/flaskapp/venv
+  - /opt/flaskapp/venv/bin/pip install --upgrade pip
+  - /opt/flaskapp/venv/bin/pip install -r /opt/flaskapp/requirements.txt
+  - systemctl daemon-reload
+  - systemctl enable flaskapp
+  - systemctl start flaskapp
